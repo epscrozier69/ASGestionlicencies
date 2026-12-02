@@ -1027,9 +1027,7 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
             <div id="venteArchivedBanner" class="sortie-archived-banner hidden">&#128230; Vente archiv&eacute;e</div>
             <div id="venteTarifsRecap" class="vente-tarifs-recap"></div>
             <div class="sortie-info" style="margin-top:.5rem">
-              <span>&#128176; Total d&ucirc; : <strong id="venteTotalDu"></strong></span>
-              <span>&#128181; Total re&ccedil;u : <strong id="venteTotalRecu"></strong></span>
-              <span>&#9878;&#65039; &Eacute;cart : <strong id="venteTotalEcart"></strong></span>
+              <span>&#128181; Total : <strong id="venteTotalRecu"></strong></span>
             </div>
           </div>
           <div class="flex gap2" style="flex-wrap:wrap">
@@ -1049,8 +1047,8 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
       <div class="table-wrap">
         <table id="tbl-vente" class="vente-table">
           <thead><tr>
-            <th>#</th><th>&Eacute;l&egrave;ve</th><th>Classe</th><th>Quantit&eacute;</th><th>Prix d&ucirc;</th>
-            <th>Somme rendue</th><th>&Eacute;cart</th><th>Paiement</th><th>Donn&eacute; par</th><th>R&eacute;cup&eacute;r&eacute; par</th><th>Actions</th>
+            <th>#</th><th>&Eacute;l&egrave;ve</th><th>Classe</th><th>Quantit&eacute;</th>
+            <th>Somme rendue</th><th>Paiement</th><th>Donn&eacute; par</th><th>R&eacute;cup&eacute;r&eacute; par</th><th>Actions</th>
           </tr></thead>
           <tbody id="venteBody"></tbody>
         </table>
@@ -1499,7 +1497,6 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
         <input type="hidden" id="vs-id">
         <input type="hidden" id="vs-student">
         <input type="hidden" id="vs-qte">
-        <input type="hidden" id="vs-prixdu">
         <input type="hidden" id="vs-moyen">
         <div class="form-grid">
           <div class="form-group">
@@ -1517,14 +1514,11 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
           <div class="form-group full">
             <label id="vs-qte-label">Quantit&eacute;</label>
             <div id="vs-tarifs" class="choice-btns"></div>
+            <input type="number" id="vs-qte-custom" min="1" step="1" placeholder="Ou saisir un autre nombre de bougies données" style="margin-top:.5rem" oninput="selectVenteCustomQte(this.value)">
           </div>
-          <div class="form-group">
+          <div class="form-group full">
             <label>Somme rendue (&euro;) <small style="text-transform:none;font-weight:400">(&agrave; remplir plus tard, quand l'argent est r&eacute;cup&eacute;r&eacute;)</small></label>
-            <input type="number" id="vs-somme" min="0" step="0.5" oninput="updateVenteEcart()" onfocus="this.select()" onclick="this.select()">
-          </div>
-          <div class="form-group">
-            <label>&Eacute;cart</label>
-            <input type="text" id="vs-ecart" readonly>
+            <input type="number" id="vs-somme" min="0" step="0.5" onfocus="this.select()" onclick="this.select()">
           </div>
           <div class="form-group full">
             <label>Moyen de paiement</label>
@@ -2821,7 +2815,7 @@ const VENTE_PREFIX  = '__vente__';
 let ventes          = [];
 let currentVenteId  = null;
 let venteModalTarifs = [];
-let venteSaleTarif   = null; // {qte,prix} choisi par bouton dans le modal d'enregistrement
+let venteSaleQte     = null; // nombre d'articles donnés, choisi par bouton ou saisi librement
 let venteSaleMoyen   = '';
 let showArchivedVentes = false;
 let showArchivedVenteOps = false;
@@ -2847,16 +2841,6 @@ function ventesFromRows(rows){
 }
 function venteUnite(v,qte){return (v.unite||'article')+(qte>1?'s':'');}
 function venteTarifLabel(v,t){return `${t.qte} ${venteUnite(v,t.qte)} = ${montantLabel(t.prix)}`;}
-function venteEcartLabel(ecart){
-  const n=parseFloat(ecart)||0;
-  if(n===0) return '<span class="badge b-teal">&#10003; Compte juste</span>';
-  if(n>0) return `<span class="badge b-red">Manque ${montantLabel(n)}</span>`;
-  return `<span class="badge b-amber">+${montantLabel(-n)} donn&eacute;s</span>`;
-}
-function venteEcartRowLabel(p){
-  if(p.somme===null||p.somme===undefined||p.somme==='') return '<span class="badge b-sky">En attente</span>';
-  return venteEcartLabel((parseFloat(p.prixDu)||0)-(parseFloat(p.somme)||0));
-}
 function selectVente(id){currentVenteId=(currentVenteId===id)?null:id;renderVentes();}
 
 function renderVentes(){
@@ -2885,11 +2869,8 @@ function renderVentes(){
   archBtn.classList.toggle('hidden',!archivedCount);
   archBtn.textContent=showArchivedVentes?'🙈 Masquer les archivées':`📦 Afficher les archivées (${archivedCount})`;
   const parts=showArchivedVentes?allParts:allParts.filter(p=>!p.archived);
-  const totalDu=allParts.reduce((a,p)=>a+(parseFloat(p.prixDu)||0),0);
   const totalRecu=allParts.reduce((a,p)=>a+(parseFloat(p.somme)||0),0);
-  document.getElementById('venteTotalDu').textContent=montantLabel(totalDu);
   document.getElementById('venteTotalRecu').textContent=montantLabel(totalRecu);
-  document.getElementById('venteTotalEcart').innerHTML=venteEcartLabel(totalDu-totalRecu);
   document.getElementById('venteNbVentes').textContent=parts.length;
   const tbody=document.getElementById('venteBody'),empty=document.getElementById('venteEmptyList'),table=document.getElementById('tbl-vente');
   if(!parts.length){tbody.innerHTML='';empty.classList.remove('hidden');table.style.display='none';return;}
@@ -2899,9 +2880,7 @@ function renderVentes(){
     <td><strong>${x(p.nom)} ${x(p.prenom)}</strong></td>
     <td>${classeBadge(p.classe)}</td>
     <td>${p.qte} ${venteUnite(v,p.qte)}</td>
-    <td>${montantLabel(p.prixDu)}</td>
     <td>${montantLabel(p.somme)}</td>
-    <td>${venteEcartRowLabel(p)}</td>
     <td>${p.moyen?`<span class="badge ${p.moyen==='cheque'?'b-teal':'b-amber'}">${REGL[p.moyen]}</span>`:'<span class="muted">—</span>'}</td>
     <td>${x(p.profDonneur)||'<span class="muted">—</span>'}</td>
     <td>${x(p.profRecup)||'<span class="muted">—</span>'}</td>
@@ -3009,14 +2988,19 @@ function renderVenteSaleTarifButtons(v){
   const wrap=document.getElementById('vs-tarifs');
   const tarifs=[...(v.tarifs||[])].sort((a,b)=>a.qte-b.qte);
   wrap.innerHTML=tarifs.map(t=>{
-    const sel=!!venteSaleTarif&&venteSaleTarif.qte===t.qte&&venteSaleTarif.prix===t.prix;
-    return `<button type="button" class="choice-btn${sel?' selected':''}" onclick="selectVenteTarif(${t.qte},${t.prix})">${t.qte} ${venteUnite(v,t.qte)}<br>${montantLabel(t.prix)}</button>`;
+    const sel=venteSaleQte===t.qte;
+    return `<button type="button" class="choice-btn${sel?' selected':''}" onclick="selectVenteTarif(${t.qte})">${t.qte} ${venteUnite(v,t.qte)}<br>${montantLabel(t.prix)}</button>`;
   }).join('');
 }
-function selectVenteTarif(qte,prix){
-  venteSaleTarif={qte,prix};
+function selectVenteTarif(qte){
+  venteSaleQte=qte;
+  document.getElementById('vs-qte-custom').value=qte;
   renderVenteSaleTarifButtons(getVente(currentVenteId));
-  updateVenteEcart();
+}
+function selectVenteCustomQte(val){
+  const qte=parseInt(val);
+  venteSaleQte=(qte>0)?qte:null;
+  renderVenteSaleTarifButtons(getVente(currentVenteId));
 }
 function updateVenteMoyenButtons(){
   document.getElementById('vs-moyen-especes-btn').classList.toggle('selected',venteSaleMoyen==='especes');
@@ -3025,14 +3009,6 @@ function updateVenteMoyenButtons(){
 function selectVenteMoyen(m){
   venteSaleMoyen=(venteSaleMoyen===m)?'':m;
   updateVenteMoyenButtons();
-}
-function updateVenteEcart(){
-  const el=document.getElementById('vs-ecart');
-  if(!venteSaleTarif){el.value='';return;}
-  const sommeStr=document.getElementById('vs-somme').value;
-  if(sommeStr===''){el.value='En attente — '+montantLabel(venteSaleTarif.prix)+' à récupérer';return;}
-  const ecart=venteSaleTarif.prix-parseFloat(sommeStr);
-  el.value=ecart===0?'Compte juste':(ecart>0?`Manque ${montantLabel(ecart)}`:`+${montantLabel(-ecart)} donnés`);
 }
 function openVenteSaleModal(pid){
   const v=getVente(currentVenteId); if(!v) return;
@@ -3047,11 +3023,11 @@ function openVenteSaleModal(pid){
   document.getElementById('vs-prenom').value=p?p.prenom:'';
   document.getElementById('vs-classe').value=p?(p.classe||''):'';
   document.getElementById('vs-somme').value=p?(p.somme??''):'';
-  venteSaleTarif=p?{qte:p.qte,prix:p.prixDu}:null;
+  venteSaleQte=p?p.qte:null;
+  document.getElementById('vs-qte-custom').value=p?p.qte:'';
   venteSaleMoyen=p?(p.moyen||''):'';
   renderVenteSaleTarifButtons(v);
   updateVenteMoyenButtons();
-  updateVenteEcart();
   const donneurSel=document.getElementById('vs-prof-donneur');
   const recupSel=document.getElementById('vs-prof-recup');
   donneurSel.innerHTML=profsOptionsHtml();
@@ -3097,15 +3073,14 @@ function handleVenteSale(e){
   const pid=document.getElementById('vs-id').value;
   const studentId=document.getElementById('vs-student').value;
   if(!pid&&!studentId){alert2('Sélectionnez un élève dans la liste des inscrits à l\'AS.','error');return;}
-  if(!venteSaleTarif){alert2('Choisissez une quantité.','error');return;}
+  if(!venteSaleQte){alert2('Indiquez une quantité.','error');return;}
   const mv=document.getElementById('vs-somme').value;
   v.participants=v.participants||[];
   const data={
     nom:document.getElementById('vs-nom').value.trim(),
     prenom:document.getElementById('vs-prenom').value.trim(),
     classe:document.getElementById('vs-classe').value.trim(),
-    qte:venteSaleTarif.qte,
-    prixDu:venteSaleTarif.prix,
+    qte:venteSaleQte,
     somme:mv===''?null:parseFloat(mv),
     moyen:venteSaleMoyen,
     profDonneur:profValue('vs-prof-donneur'),

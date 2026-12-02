@@ -1514,7 +1514,6 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
           <div class="form-group full">
             <label id="vs-qte-label">Quantit&eacute;</label>
             <div id="vs-tarifs" class="choice-btns"></div>
-            <input type="number" id="vs-qte-custom" min="1" step="1" placeholder="Ou saisir un autre nombre de bougies données" style="margin-top:.5rem" oninput="selectVenteCustomQte(this.value)">
           </div>
           <div class="form-group full">
             <label>Somme rendue (&euro;) <small style="text-transform:none;font-weight:400">(&agrave; remplir plus tard, quand l'argent est r&eacute;cup&eacute;r&eacute;)</small></label>
@@ -2816,6 +2815,7 @@ let ventes          = [];
 let currentVenteId  = null;
 let venteModalTarifs = [];
 let venteSaleQte     = null; // nombre d'articles donnés, choisi par bouton ou saisi librement
+let venteSaleCustomMode = false; // true quand la vignette "Autre" est active (saisie libre)
 let venteSaleMoyen   = '';
 let showArchivedVentes = false;
 let showArchivedVenteOps = false;
@@ -2987,20 +2987,31 @@ function profValue(selectId){
 function renderVenteSaleTarifButtons(v){
   const wrap=document.getElementById('vs-tarifs');
   const tarifs=[...(v.tarifs||[])].sort((a,b)=>a.qte-b.qte);
-  wrap.innerHTML=tarifs.map(t=>{
-    const sel=venteSaleQte===t.qte;
+  if(venteSaleQte!=null&&!tarifs.some(t=>t.qte===venteSaleQte)) venteSaleCustomMode=true;
+  let html=tarifs.map(t=>{
+    const sel=!venteSaleCustomMode&&venteSaleQte===t.qte;
     return `<button type="button" class="choice-btn${sel?' selected':''}" onclick="selectVenteTarif(${t.qte})">${t.qte} ${venteUnite(v,t.qte)}<br>${montantLabel(t.prix)}</button>`;
   }).join('');
+  html+=venteSaleCustomMode
+    ? `<span class="choice-btn selected" style="padding:.3rem .5rem"><input type="number" id="vs-qte-custom-input" min="1" step="1" placeholder="Qt&eacute;" value="${venteSaleQte??''}" oninput="selectVenteCustomQte(this.value)" style="width:3.5rem;text-align:center;border:none;background:transparent;color:inherit;font-weight:700;font-size:1rem"></span>`
+    : `<button type="button" class="choice-btn" onclick="selectVenteCustomMode()">Autre</button>`;
+  wrap.innerHTML=html;
 }
 function selectVenteTarif(qte){
   venteSaleQte=qte;
-  document.getElementById('vs-qte-custom').value=qte;
+  venteSaleCustomMode=false;
   renderVenteSaleTarifButtons(getVente(currentVenteId));
+}
+function selectVenteCustomMode(){
+  venteSaleQte=null;
+  venteSaleCustomMode=true;
+  renderVenteSaleTarifButtons(getVente(currentVenteId));
+  const inp=document.getElementById('vs-qte-custom-input');
+  if(inp) inp.focus();
 }
 function selectVenteCustomQte(val){
   const qte=parseInt(val);
   venteSaleQte=(qte>0)?qte:null;
-  renderVenteSaleTarifButtons(getVente(currentVenteId));
 }
 function updateVenteMoyenButtons(){
   document.getElementById('vs-moyen-especes-btn').classList.toggle('selected',venteSaleMoyen==='especes');
@@ -3024,7 +3035,7 @@ function openVenteSaleModal(pid){
   document.getElementById('vs-classe').value=p?(p.classe||''):'';
   document.getElementById('vs-somme').value=p?(p.somme??''):'';
   venteSaleQte=p?p.qte:null;
-  document.getElementById('vs-qte-custom').value=p?p.qte:'';
+  venteSaleCustomMode=false;
   venteSaleMoyen=p?(p.moyen||''):'';
   renderVenteSaleTarifButtons(v);
   updateVenteMoyenButtons();

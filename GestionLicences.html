@@ -563,7 +563,7 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
   </div>
   <div class="header-title">
     <h1>AS Joliot Curie &mdash; Gestion des &eacute;l&egrave;ves licenci&eacute;s</h1>
-    <p>Ann&eacute;e scolaire 2026-2027</p>
+    <p>Ann&eacute;e scolaire 2026-2027 &middot; <span id="appBuild" style="opacity:.75"></span></p>
   </div>
   <div class="header-actions">
     <div id="networkStatus" class="online">🟢 En ligne</div>
@@ -1609,6 +1609,10 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
 <div id="printSortieSection"></div>
 
 <script>
+// Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
+// À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
+const APP_BUILD = "02/12/2026-1";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // URL DU WEB APP GOOGLE APPS SCRIPT — à modifier ici si nécessaire
 // ═══════════════════════════════════════════════════════════════════════════
@@ -3463,6 +3467,10 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape') MODALS.forEach(id=>document.getElementById(id).classList.add('hidden'));
 });
 
+{
+  const elBuild = document.getElementById("appBuild");
+  if(elBuild) elBuild.textContent = APP_BUILD;
+}
 load();
 updateNetworkUI();
 updateLastSyncUI();

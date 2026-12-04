@@ -1614,7 +1614,7 @@ tbody td{padding:.55rem .875rem;border-bottom:1px solid var(--border);vertical-a
 <script>
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "04/12/2026-1";
+const APP_BUILD = "04/12/2026-2";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // URL DU WEB APP GOOGLE APPS SCRIPT — à modifier ici si nécessaire
@@ -1667,7 +1667,7 @@ let collegeStudents = [];
 let deletedLog      = {};  // { id: timestamp } — journal des suppressions pour la fusion multi-users
 let pendingSync     = false;
 let deleteTargetId  = null;
-let nextOrdre       = 1;
+let ordreRank       = new Map(); // id -> numéro d'ordre affiché (1..N), recalculé à chaque rendu
 
 // ── TRI ───────────────────────────────────────────────────────────────────
 let sortCol = null;
@@ -1778,7 +1778,6 @@ function load() {
     const ve=localStorage.getItem('as-ventes');     if(ve) ventes=JSON.parse(ve);
     const d=localStorage.getItem('as-deleted-log'); if(d) deletedLog=JSON.parse(d);
     const p=localStorage.getItem('as-pending-sync'); pendingSync = p === '1';
-    initNextOrdre();
   } catch(e){}
 }
 function save(){try{localStorage.setItem('as-students',JSON.stringify(students));}catch(e){}}
@@ -1816,7 +1815,6 @@ function handleRestoreFile(ev){
     blacklist=Array.isArray(data.blacklist)?data.blacklist:[];
     ventes=Array.isArray(data.ventes)?data.ventes:[];
     deletedLog=(data.deletedLog&&typeof data.deletedLog==='object')?data.deletedLog:{};
-    initNextOrdre();
     save(); saveCollege(); saveSorties(); saveBlacklist(); saveVentes(); saveDeletedLog();
     pendingSync=true; savePendingSync(); updateNetworkUI();
     renderAll();
@@ -1845,8 +1843,9 @@ function updateLastSyncUI(){
   el.textContent=`Dernière synchro ${hh}:${mm}`;
 }
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
-function initNextOrdre(){
-  nextOrdre=students.length>0?Math.max(...students.map(s=>parseInt(s.ordre)||0))+1:1;
+function updateOrdreRank(){
+  ordreRank=new Map();
+  [...liveStudents()].sort((a,b)=>(a.ordre||0)-(b.ordre||0)).forEach((s,i)=>{ordreRank.set(s.id,i+1);});
 }
 function liveStudents(){return students.filter(s=>!s.deleted&&!isMetaId(s.id)&&((s.nom||'').trim()||(s.prenom||'').trim()));}
 
@@ -1950,7 +1949,7 @@ function handleAdd(e){
   }
   const reglements=getReglements('fr-');
   students.push({
-    id:uid(), ordre:nextOrdre++,
+    id:uid(), ordre:Date.now(),
     prenom, nom,
     classe:document.getElementById('f-classe').value.trim(),
     sexe:document.getElementById('f-sexe').value,
@@ -2069,8 +2068,6 @@ function openDelete(id){
 function confirmDelete(){
   deletedLog[deleteTargetId]=Date.now(); saveDeletedLog();
   students=students.filter(x=>x.id!==deleteTargetId); deleteTargetId=null;
-  students.sort((a,b)=>(a.ordre||0)-(b.ordre||0)).forEach((s,i)=>{s.ordre=i+1;});
-  nextOrdre=students.length+1;
   save(); closeModal('deleteModal'); renderAll();
   alert2(navigator.onLine?'🗑️ Élève supprimé — synchronisation en cours…':'💾 Suppression sauvegardée localement','info');
   syncWithSheets();
@@ -2110,7 +2107,7 @@ function studentRow(s){
   const cat=getCategorie(s.sexe,s.dateNaissance);
   const rowClass=(s.exclusion==='definitif'&&isExcluded(s))?' class="excluded-row"':'';
   return `<tr${rowClass}>
-    <td style="font-weight:700;text-align:center">${s.ordre||'—'}</td>
+    <td style="font-weight:700;text-align:center">${ordreRank.get(s.id)||'—'}</td>
     <td><strong>${s.handicap==='Oui'?`<span title="Élève en situation de handicap">&#129309;</span> `:''}${s.droitImage==='Non'?`<span title="Pas de droit à l'image">&#128247;&#128683;</span> `:''}${excludedNameHtml(s)}</strong></td>
     <td>${classeBadge(s.classe)}</td>
     <td>${sexeBadge(s.sexe)}</td>
@@ -2298,7 +2295,7 @@ function exportGeneralCSV(){
     'Règlement','N° Licence','Téléphone','Tee shirt','Section','Activités AS','Handicap','Droit à l\'image'];
   const rows=[...live].sort((a,b)=>(a.ordre||0)-(b.ordre||0)).map(s=>{
     const cat=getCategorie(s.sexe,s.dateNaissance);
-    return [s.ordre||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
+    return [ordreRank.get(s.id)||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
       (COTIS_OPTIONS.find(o=>o.value===String(s.cotisation))||COTIS_OPTIONS.find(o=>o.value==='35')).label,
       reglLabel(s.reglement),s.licence||'',s.telephone||'',s.teeShirt||'Non',
       s.section||'',(s.activites||[]).map(a=>ACTS[a]||a).join(', '),s.handicap||'Non',s.droitImage||'Oui'];
@@ -2319,7 +2316,7 @@ function exportActivityCSV(act){
     'Règlement','N° Licence','Téléphone','Tee shirt','Section','Activités AS','Handicap','Droit à l\'image'];
   const rows=[...filtered].sort(sortByName).map(s=>{
     const cat=getCategorie(s.sexe,s.dateNaissance);
-    return [s.ordre||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
+    return [ordreRank.get(s.id)||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
       (COTIS_OPTIONS.find(o=>o.value===String(s.cotisation))||COTIS_OPTIONS.find(o=>o.value==='35')).label,
       reglLabel(s.reglement),s.licence||'',s.telephone||'',s.teeShirt||'Non',
       s.section||'',(s.activites||[]).map(a=>ACTS[a]||a).join(', '),s.handicap||'Non',s.droitImage||'Oui'];
@@ -2340,7 +2337,7 @@ function exportFutsalGroupCSV(group){
     'Règlement','N° Licence','Téléphone','Tee shirt','Section','Activités AS','Handicap','Droit à l\'image'];
   const rows=[...filtered].sort(sortByName).map(s=>{
     const cat=getCategorie(s.sexe,s.dateNaissance);
-    return [s.ordre||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
+    return [ordreRank.get(s.id)||'',s.nom,s.prenom,s.classe||'',s.sexe,s.dateNaissance||'',cat,
       (COTIS_OPTIONS.find(o=>o.value===String(s.cotisation))||COTIS_OPTIONS.find(o=>o.value==='35')).label,
       reglLabel(s.reglement),s.licence||'',s.telephone||'',s.teeShirt||'Non',
       s.section||'',(s.activites||[]).map(a=>ACTS[a]||a).join(', '),s.handicap||'Non',s.droitImage||'Oui'];
@@ -2387,7 +2384,7 @@ function renderStats(){
   document.getElementById('stat-reglements').innerHTML=REGL_KEYS.filter(r=>rCounts[r]).length?REGL_KEYS.filter(r=>rCounts[r]).map(r=>renderBar(REGL[r],rCounts[r],total)).join(''):'<p class="muted">Aucun élève</p>';
 }
 
-function renderAll(){renderTable();['fitness','natation','sport_partage'].forEach(renderActivity);renderFutsalGroup('Benj');renderFutsalGroup('Min');renderSorties();renderBlackliste();renderVentes();renderStats();}
+function renderAll(){updateOrdreRank();renderTable();['fitness','natation','sport_partage'].forEach(renderActivity);renderFutsalGroup('Benj');renderFutsalGroup('Min');renderSorties();renderBlackliste();renderVentes();renderStats();}
 
 // ── SORTIES AS ────────────────────────────────────────────────────────────
 // Les sorties sont synchronisées via des lignes "méta" de la feuille Eleves
@@ -3205,7 +3202,6 @@ async function importCollegeStudents(silent=false){
 
 function mergeStudents(local, remote) {
   const map = new Map();
-  const remoteIds = new Set(remote.map(s=>s.id));
   for (const s of remote) map.set(s.id, s);
   for (const s of local) {
     if (!((s.nom||'').trim()||(s.prenom||'').trim())) continue; // ignorer entrées locales sans nom
@@ -3216,17 +3212,11 @@ function mergeStudents(local, remote) {
     const s = map.get(id);
     if (s && (s.lastModified||0) <= +deletedAt) map.delete(id);
   }
-  const list=[...map.values()].filter(s=>!s.deleted&&!isMetaId(s.id)&&((s.nom||'').trim()||(s.prenom||'').trim()));
-  // Les élèves pas encore connus du serveur (ajoutés localement depuis la
-  // dernière synchro) sont toujours placés en dernier : leur numéro d'ordre
-  // provisoire peut avoir été calculé sur un état local pas encore à jour
-  // (ex. ajout juste après l'ouverture de l'appli, avant la fin de la synchro
-  // automatique) et ne doit pas les faire atterrir au milieu de la liste.
-  return list.sort((a,b)=>{
-    const aNew=!remoteIds.has(a.id), bNew=!remoteIds.has(b.id);
-    if(aNew!==bNew) return aNew?1:-1;
-    return (a.ordre||0)-(b.ordre||0) || (a.lastModified||0)-(b.lastModified||0);
-  });
+  // ordre est un horodatage de création, jamais réécrit : trier dessus suffit
+  // à retrouver l'ordre d'inscription, qu'il vienne d'un appareil ou de l'autre.
+  return [...map.values()]
+    .filter(s=>!s.deleted&&!isMetaId(s.id)&&((s.nom||'').trim()||(s.prenom||'').trim()))
+    .sort((a,b)=>(a.ordre||0)-(b.ordre||0));
 }
 
 async function syncWithSheets(silent=false){
@@ -3264,13 +3254,10 @@ async function syncWithSheets(silent=false){
     return false;
   }
   // ── FUSION LWW + suppressions ─────────────────────────────────────────────
-  const merged=mergeStudents(students,sheetStudents);
-  // Renuméroter les élèves actifs de façon cohérente après fusion, en conservant
-  // l'ordre déjà établi par mergeStudents (élèves connus du serveur d'abord,
-  // puis nouveautés locales en dernier) plutôt que de re-trier par l'ancien
-  // numéro d'ordre, qui annulerait ce placement.
-  let ord=1; merged.forEach(s=>{s.ordre=ord++;});
-  students=merged; initNextOrdre(); save();
+  // mergeStudents trie déjà par ordre (horodatage de création, jamais réécrit) :
+  // on ne renumérote pas ici, pour ne pas faire « sauter » le numéro affiché
+  // des élèves à chaque synchronisation.
+  students=mergeStudents(students,sheetStudents); save();
   sorties=mergeSorties(sorties,sheetSorties); saveSorties();
   blacklist=mergeBlacklist(blacklist,sheetBlacklist); saveBlacklist();
   ventes=mergeVentes(ventes,sheetVentes); saveVentes();
@@ -3340,8 +3327,7 @@ async function clearLocalAndPull(){
     blacklist=blacklistFromRows(allRows); saveBlacklist();
     ventes=ventesFromRows(allRows); saveVentes();
     students=allRows.filter(s=>!isMetaId(s.id)&&!s.deleted&&((s.nom||'').trim()||(s.prenom||'').trim()));
-    students.sort((a,b)=>(a.ordre||0)-(b.ordre||0)).forEach((s,i)=>{s.ordre=i+1;});
-    initNextOrdre(); pendingSync=false; save(); savePendingSync(); updateNetworkUI(); renderAll();
+    pendingSync=false; save(); savePendingSync(); updateNetworkUI(); renderAll();
     alert2(`✅ ${students.length} élève(s) rechargé(s) depuis Sheets.`,'success');
   }catch(e){
     alert2('❌ Erreur lecture Sheets : '+e.message,'error');
@@ -3370,7 +3356,7 @@ async function pushAsAuthority(){
 async function doImport(list){
   if(!list.length){alert2('Aucune donnée dans le Google Sheet.','error');return false;}
   if(!confirm(`Importer ${list.length} élève(s) depuis Google Sheets ?\nLes données actuelles seront remplacées.`)) return false;
-  students=list; initNextOrdre(); save();
+  students=list; save();
   deletedLog={}; saveDeletedLog();  // le Sheet devient source de vérité : on efface le journal local
   renderAll();
   alert2(`${list.length} élève(s) importé(s) avec succès !`,'success');return true;

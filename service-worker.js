@@ -1,7 +1,7 @@
 // Permet à l'application de se charger même sans connexion (tablette hors wifi) :
 // sert une version mise en cache de la page si le réseau échoue.
-const CACHE_NAME = 'as-gestion-licences-v1';
-const CORE_ASSETS = ['./', './index.html', './GestionLicences.html'];
+const CACHE_NAME = 'as-gestion-licences-v2';
+const CORE_ASSETS = ['./', './index.html', './GestionLicences.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
